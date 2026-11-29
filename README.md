@@ -525,3 +525,49 @@ Then open http://127.0.0.1:8081 and test login and requests. `docker volume ls` 
 - Only `.env.container.example` (placeholders) is committed.
 
 **Why credentials must not be stored inside Docker images:** an image is a set of layers that anyone who receives it can inspect, including through `docker history`. Images are copied, shared and pushed to registries, and a secret baked in at build time stays in the layers even if a later step deletes it. It also cannot be changed without rebuilding. Passing credentials at runtime through `.env.container` keeps them out of the image and out of Git, and lets each environment use its own values.
+
+## Laboratory 8: Controlled Staging Release
+
+Authors: John Lloyd E. Escultura and Raydan Tagub (BSIT 4-3)
+
+### Staging target
+
+Staging runs locally in Docker (Compose project `laravel-staging`) at `http://127.0.0.1:8080`. It has its own MySQL database (`laravel_request_staging_db`) and volume (`staging_db_data`), separate from the development and Laboratory 4 containers. The web service is Nginx; `php artisan serve` is used only for local development.
+
+| File | Purpose |
+|---|---|
+| `.github/workflows/staging.yml` | CI, image build, and approval gate (`staging` environment) |
+| `compose.staging.yaml` | Staging services (web, app, db) |
+| `deploy.ps1` | Deploys an approved version by image digest and runs the health check |
+| `.env.staging.example` | Placeholders only. The real `.env.staging` is never committed |
+| `GET /health` | Reports `status` and the running `version` |
+
+### Release process
+
+1. Tag the commit that is the release (`git tag v1.0.0`, `git push origin v1.0.0`).
+2. Run the **Staging release** workflow with the tag. Job `ci` builds assets and runs `php artisan test`; job `build` publishes the app and web images and records the commit SHA and image digests.
+3. Job `deploy` waits for approval of the `staging` environment. The approver checks the CI result, the digests, the staging target and the migration plan.
+4. After approval, run the command shown in the workflow summary on the staging computer:
+   `.\deploy.ps1 -Version <tag> -AppDigest <sha256:...> -WebDigest <sha256:...>` (add `-Migrate` only for a first deployment or an approved schema change).
+5. The script pulls the exact digests, starts the stack, prints `migrate:status` and checks that `/health` reports the approved version.
+
+`APP_DEBUG=false` is set in `compose.staging.yaml`. The `APP_KEY` stays in the private `.env.staging` file and is not regenerated between releases.
+
+### Verification (smoke tests, fictional accounts)
+
+1. Health: `/health` returns `status: ok` and the release version.
+2. Student login reaches the request page.
+3. Student creates an `HDMI adapter` request labeled `STAGE-LIB-08` and reopens it (Request ID 1).
+4. Administrator changes the status to an allowed value.
+5. Student cannot change the status (`PATCH /requests/{id}/status` returns 403).
+
+### Recovery result
+
+- Approved release: `v1.0.0`, commit `117a27b4c8631ba40538ab69af7ffa791b725202` (workflow run #5).
+- Faulty release: `v1.0.1-lab-fault` (commit `11de9079dc6aff7b2917738f03c84e53365339a0`). The request form returned 503, so the request-creation smoke test failed.
+- Rollback: the known-good `v1.0.0` artifact was redeployed through the same workflow (run #9). `/health` returned `v1.0.0`, the form worked again, and Request ID 1 was still present.
+- Records survived because only the application artifact was replaced. The schema was unchanged and the `staging_db_data` volume was kept (`down -v` was never used).
+- A database recovery is a separate procedure: restore a backup taken before the release, check migration status, and rerun the smoke tests. A volume is not a backup.
+
+Pull requests: #10 (staging workflow, deploy script and health check), #11 (build frontend assets in CI).
+
