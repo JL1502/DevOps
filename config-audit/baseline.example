@@ -1,0 +1,12 @@
+# Nonsecret baseline for the Laravel staging release (Laboratory 9).
+# Declarative: describes the approved state. audit.php does the imperative checks.
+# Never put passwords, APP_KEY, tokens or real .env values in this file.
+environment_label=staging
+app_env=production
+app_debug=false
+document_root=public
+writable_paths=storage,bootstrap/cache
+writable_no_world_write=true
+service_user_not_root=true
+database_access=private network only (appnet), port 3306 not published, runtime account has no admin rights
+exposed_services=web:127.0.0.1:8080
