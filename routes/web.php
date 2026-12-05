@@ -45,3 +45,19 @@ Route::get('/health', function () {
         'version' => config('app.version'),
     ], $db ? 200 : 503);
 });
+
+// ---- Laboratory 10: liveness and readiness (add at the bottom of routes/web.php) ----
+// "use Illuminate\Support\Facades\DB;" is already in the file from Laboratory 8.
+Route::get('/health/live', function () {
+    return response()->json(['status' => 'live'], 200);
+});
+
+Route::get('/health/ready', function () {
+    try {
+        DB::select("SELECT 1");
+        return response()->json(['status' => 'ready'], 200);
+    } catch (\Throwable $e) {
+        // Generic status only: never expose exception details or credentials.
+        return response()->json(['status' => 'unavailable'], 503);
+    }
+});

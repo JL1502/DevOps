@@ -7,6 +7,8 @@ use App\Http\Requests\UpdateServiceRequestStatusRequest;
 use App\Models\ServiceRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class ServiceRequestController extends Controller
 {
@@ -89,6 +91,13 @@ class ServiceRequestController extends Controller
             'status'          => 'pending',
         ]);
 
+        // Structured log only after the create succeeded. No description, name or email.
+        Log::info('request.created', [
+            'request_id' => $request->header('X-Request-Id', (string) Str::uuid()),
+            'record_id'  => $serviceRequest->id,
+            'outcome'    => 'success',
+        ]);
+
         return redirect()
             ->route('requests.show', $serviceRequest)
             ->with('status', 'Request submitted.');
@@ -106,6 +115,13 @@ class ServiceRequestController extends Controller
 
         $serviceRequest->update([
             'status' => $validated['status'],
+        ]);
+
+        // Structured log only after the update succeeded (non-admins are stopped by Gate above).
+        Log::info('request.status_updated', [
+            'request_id' => $request->header('X-Request-Id', (string) Str::uuid()),
+            'record_id'  => $serviceRequest->id,
+            'outcome'    => 'success',
         ]);
 
         return redirect()
